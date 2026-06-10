@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KOL Tracker — ระบบติดตามงาน Influencer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+:root{
+  /* surfaces — light theme */
+  --bg:#f4f6f9;
+  --bg-2:#eceff3;
+  --panel:#ffffff;
+  --panel-2:#f6f8fa;
+  --hover:#eef1f5;
+  --border:#e4e8ee;
+  --border-soft:#eef1f5;
+  /* text */
+  --tx:#1b2333;
+  --tx-2:#586173;
+  --tx-3:#8a93a3;
+  --tx-faint:#aeb6c2;
+  /* accent */
+  --ac:#2f6bff;
+  --ac-hi:#1f5cf0;
+  --ac-dim:rgba(47,107,255,0.10);
+  --ac-line:rgba(47,107,255,0.24);
+  /* status hues — vivid solids; tints read on white */
+  --amber:#f0a92a;   --amber-bg:rgba(240,169,42,0.14);
+  --orange:#ff8c3b;  --orange-bg:rgba(255,140,59,0.15);
+  --violet:#8b5cf6;  --violet-bg:rgba(139,92,246,0.13);
+  --green:#1fbf7a;   --green-bg:rgba(31,191,122,0.14);
+  --red:#f0565c;     --red-bg:rgba(240,86,92,0.13);
+  --teal:#10b5ad;    --teal-bg:rgba(16,181,173,0.13);
+  --slate:#6b7480;   --slate-bg:rgba(107,116,128,0.11);
+
+  --radius:10px;
+  --radius-sm:7px;
+  --shadow:0 1px 2px rgba(20,28,46,.05),0 5px 18px -6px rgba(20,28,46,.12);
+  --shadow-lg:0 24px 60px -16px rgba(20,28,46,.24),0 4px 14px rgba(20,28,46,.08);
+  --sans:'IBM Plex Sans Thai',system-ui,sans-serif;
+  --mono:'IBM Plex Mono','IBM Plex Sans Thai',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg);
+  color:var(--tx);
+  font-family:var(--sans);
+  font-size:14px;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  overflow:hidden;
+}
+#root{height:100vh}
+::selection{background:var(--ac-dim)}
+/* scrollbars */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#d2d8e0;border-radius:6px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb:hover{background:#c0c7d1}
+input,button,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer;border:none;background:none}
+a{color:inherit;text-decoration:none}
+.num{font-family:var(--mono);font-feature-settings:"tnum"}
+
+/* generic transitions for interactive feel — transform only, never gate visibility on animation */
+.fade-in{animation:fadeIn .3s cubic-bezier(.2,.7,.3,1)}
+@keyframes fadeIn{from{transform:translateY(7px)}to{transform:none}}
+.pop-in{animation:popIn .22s cubic-bezier(.2,.8,.25,1)}
+@keyframes popIn{from{opacity:.4;transform:scale(.97)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.38.0"></script>
+
+<script type="text/babel" src="supabase.js"></script>
+<script type="text/babel" src="data.js"></script>
+<script type="text/babel" src="ui.jsx"></script>
+<script type="text/babel" src="dashboard.jsx"></script>
+<script type="text/babel" src="influencers.jsx"></script>
+<script type="text/babel" src="campaign_detail.jsx"></script>
+<script type="text/babel" src="campaigns.jsx"></script>
+<script type="text/babel" src="app.jsx"></script>
+</body>
+</html>
