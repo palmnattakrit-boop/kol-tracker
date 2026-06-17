@@ -88,37 +88,62 @@ function ClipEditor({ member, inf, onSave, onClose }){
 }
 
 /* ---- add member modal ---- */
-function AddMemberModal({ campaign, influencers, onAdd, onClose }){
+function AddMemberModal({ campaign, influencers, groups, onAdd, onClose }){
   const [q, setQ] = useState("");
+  const [groupFilter, setGroupFilter] = useState("");
+  const [budgets, setBudgets] = useState({});
   const [sel, setSel] = useState(()=>new Set());
   const existing = new Set(campaign.members.map(m=>m.influencerId));
   const list = useMemo(()=>{
     const term=q.trim().toLowerCase();
-    return influencers.filter(f=>!existing.has(f.id) && f.status!=="blacklist")
-      .filter(f=> !term || (f.name+f.category).toLowerCase().includes(term)||catOf(f.category).th.includes(term))
-      .sort((a,b)=>b.followers-a.followers);
-  },[influencers, q]);
+    let filtered = influencers.filter(f=>!existing.has(f.id) && f.status!=="blacklist")
+      .filter(f=> !term || (f.name+f.category).toLowerCase().includes(term)||catOf(f.category).th.includes(term));
+    if(groupFilter) filtered = filtered.filter(f=> (f.groups||[]).includes(groupFilter));
+    return filtered.sort((a,b)=>b.followers-a.followers);
+  },[influencers, q, groupFilter]);
   const toggle=id=>setSel(s=>{ const n=new Set(s); n.has(id)?n.delete(id):n.add(id); return n; });
+  const handleAdd=()=>{
+    const data = [...sel].map(id=>({ influencerId:id, budget:Number(budgets[id])||0 }));
+    onAdd(data);
+    onClose();
+  };
   return (
     <Modal open={true} onClose={onClose} width={560}
       title="เพิ่ม Influencer เข้าแคมเปญ" subtitle={`เลือกจากฐานข้อมูล · ${campaign.name}`}
       footer={<><Button variant="ghost" onClick={onClose}>ยกเลิก</Button>
         <Button variant="primary" disabled={!sel.size} style={!sel.size?{opacity:.5,cursor:"not-allowed"}:{}}
-          onClick={()=>{ onAdd([...sel]); onClose(); }}>เพิ่ม {sel.size?`(${sel.size})`:""}</Button></>}>
-      <SearchInput value={q} onChange={e=>setQ(e.target.value)} placeholder="ค้นหาชื่อหรือหมวดหมู่..." style={{ marginBottom:12 }}/>
+          onClick={handleAdd}>เพิ่ม {sel.size?`(${sel.size})`:""}</Button></>}>
+      <div style={{ display:"flex", gap:10, marginBottom:12 }}>
+        <div style={{ flex:1 }}>
+          <SearchInput value={q} onChange={e=>setQ(e.target.value)} placeholder="ค้นหาชื่อหรือหมวดหมู่..."/>
+        </div>
+        {groups && groups.length > 0 && (
+          <select value={groupFilter} onChange={e=>setGroupFilter(e.target.value)}
+            style={{ flex:"0 0 140px", padding:"0 10px", borderRadius:8, background:"var(--bg-2)", border:"1px solid var(--border)", color:"var(--tx)", outline:"none", cursor:"pointer", fontSize:13 }}>
+            <option value="">ทั้งหมด</option>
+            {groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
+          </select>
+        )}
+      </div>
       <div style={{ maxHeight:360, overflowY:"auto", display:"flex", flexDirection:"column", gap:6, margin:"0 -4px", padding:"0 4px" }}>
         {list.map(f=>{ const on=sel.has(f.id); return (
-          <button key={f.id} onClick={()=>toggle(f.id)} style={{ display:"flex", alignItems:"center", gap:11, padding:"9px 11px", borderRadius:9,
-            background: on?"var(--ac-dim)":"var(--bg-2)", border:"1px solid "+(on?"var(--ac-line)":"var(--border-soft)"), textAlign:"left", transition:"background .12s, border-color .12s" }}>
-            <span style={{ width:18, height:18, borderRadius:5, border:"1.5px solid "+(on?"var(--ac)":"var(--tx-faint)"), background:on?"var(--ac)":"transparent",
-              display:"flex", alignItems:"center", justifyContent:"center", flex:"0 0 auto", color:"#fff" }}>{on&&<Icon name="check" size={13} stroke={2.4}/>}</span>
-            <Avatar name={f.name} size={30}/>
-            <div style={{ flex:1, minWidth:0 }}>
-              <div style={{ fontSize:13.5, fontWeight:500, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{f.name}</div>
-              <div style={{ fontSize:12, color:"var(--tx-3)" }}>{catOf(f.category).th} · {fmtFollowers(f.followers)} · {fmtBaht(f.rate)}</div>
-            </div>
-            <InfStatusBadge status={f.status} size="sm"/>
-          </button>
+          <div key={f.id} style={{ display:"flex", alignItems:"center", gap:8, padding:"9px 11px", borderRadius:9,
+            background: on?"var(--ac-dim)":"var(--bg-2)", border:"1px solid "+(on?"var(--ac-line)":"var(--border-soft)"), transition:"background .12s, border-color .12s" }}>
+            <button onClick={()=>toggle(f.id)} style={{ display:"flex", alignItems:"center", gap:11, flex:1, background:"none", border:"none", cursor:"pointer", textAlign:"left" }}>
+              <span style={{ width:18, height:18, borderRadius:5, border:"1.5px solid "+(on?"var(--ac)":"var(--tx-faint)"), background:on?"var(--ac)":"transparent",
+                display:"flex", alignItems:"center", justifyContent:"center", flex:"0 0 auto", color:"#fff" }}>{on&&<Icon name="check" size={13} stroke={2.4}/>}</span>
+              <Avatar name={f.name} size={30}/>
+              <div style={{ flex:1, minWidth:0 }}>
+                <div style={{ fontSize:13.5, fontWeight:500, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{f.name}</div>
+                <div style={{ fontSize:12, color:"var(--tx-3)" }}>{catOf(f.category).th} · {fmtFollowers(f.followers)} · {fmtBaht(f.rate)}</div>
+              </div>
+              <InfStatusBadge status={f.status} size="sm"/>
+            </button>
+            {on && (
+              <input type="number" value={budgets[f.id]||""} onChange={e=>setBudgets(b=>({...b,[f.id]:e.target.value}))}
+                placeholder="งบ" style={{ width:70, padding:"4px 8px", borderRadius:6, border:"1px solid var(--border)", fontSize:12, textAlign:"right" }}/>
+            )}
+          </div>
         );})}
         {!list.length && <Empty title="ไม่มี Influencer ให้เพิ่ม" sub="ทุกคนถูกเพิ่มแล้ว หรือลองค้นหาใหม่"/>}
       </div>

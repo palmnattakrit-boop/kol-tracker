@@ -6,7 +6,8 @@ function Sidebar({ route, go, counts, onReset }) {
   const items = [
   { key: "dashboard", label: "Dashboard", icon: "dashboard" },
   { key: "campaigns", label: "Campaigns", icon: "campaign", badge: counts.activeCampaigns },
-  { key: "influencers", label: "KOL KOC", icon: "people", badge: counts.influencers }];
+  { key: "influencers", label: "KOL KOC", icon: "people", badge: counts.influencers },
+  { key: "groups", label: "Groups", icon: "people", badge: counts.groups }];
 
   return (
     <aside style={{ width: 236, flex: "0 0 auto", background: "#fbfcfe", borderRight: "1px solid var(--border)",
@@ -78,11 +79,25 @@ const fromDbInfluencer = (row) => ({
   rate: row.rate,
   status: row.status,
   rateCard: row.rate_card,
-  note: row.note
+  note: row.note,
+  groups: []
+});
+
+const toDbGroup = (grp) => ({
+  id: grp.id,
+  name: grp.name,
+  description: grp.description || ""
+});
+
+const fromDbGroup = (row) => ({
+  id: row.id,
+  name: row.name,
+  description: row.description,
+  influencerCount: row.influencerCount || 0
 });
 
 function App() {
-  const [data, setData] = useState({ influencers: [], campaigns: [] });
+  const [data, setData] = useState({ influencers: [], campaigns: [], groups: [] });
   const [route, setRoute] = useState({ page: "dashboard", id: null });
   const [resetAsk, setResetAsk] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -91,13 +106,24 @@ function App() {
   useEffect(() => {
     (async () => {
       try {
-        const [infRes, cmpRes] = await Promise.all([
+        const [infRes, cmpRes, grpRes, infGrpRes] = await Promise.all([
           supabase.from('influencers').select('*'),
           supabase.from('campaigns').select('*'),
+          supabase.from('groups').select('*'),
+          supabase.from('influencer_groups').select('*')
         ]);
 
-        if (infRes.data && cmpRes.data) {
+        if (infRes.data && cmpRes.data && grpRes.data) {
           const campaigns = cmpRes.data;
+          const groups = grpRes.data || [];
+          const infGroups = infGrpRes.data || [];
+
+          // Map influencer groups
+          const infGroupMap = {};
+          infGroups.forEach(ig => {
+            if (!infGroupMap[ig.influencer_id]) infGroupMap[ig.influencer_id] = [];
+            infGroupMap[ig.influencer_id].push(ig.group_id);
+          });
 
           // Load campaign members for each campaign
           const withMembers = await Promise.all(
@@ -106,11 +132,16 @@ function App() {
                 .from('campaign_members')
                 .select('*')
                 .eq('campaign_id', c.id);
-              return { ...c, members: members ? members.map(m => ({ influencerId: m.influencer_id, stage: m.stage, rate: m.rate, clip: { tiktok: m.clip_tiktok, facebook: m.clip_facebook, instagram: m.clip_instagram }, note: m.note })) : [] };
+              return { ...c, members: members ? members.map(m => ({ influencerId: m.influencer_id, stage: m.stage, rate: m.rate, budget: m.budget || 0, clip: { tiktok: m.clip_tiktok, facebook: m.clip_facebook, instagram: m.clip_instagram }, note: m.note })) : [] };
             })
           );
 
-          setData({ influencers: (infRes.data || []).map(fromDbInfluencer), campaigns: withMembers });
+          const influencers = (infRes.data || []).map(inf => ({
+            ...fromDbInfluencer(inf),
+            groups: infGroupMap[inf.id] || []
+          }));
+
+          setData({ influencers, campaigns: withMembers, groups });
         }
       } catch (e) {
         console.error('Load error:', e);
@@ -174,9 +205,9 @@ function App() {
 
     addCampaign: async (c) => {
       const id = uid("cmp");
-      const newCmp = { ...c, id, members: [] };
+      const newCmp = { ...c, id, members: [], budget: c.budget || 0 };
       try {
-        await supabase.from('campaigns').insert([{ id, name: c.name, product: c.product, status: c.status, start_date: c.start, end_date: c.end, target: c.target, note: c.note }]);
+        await supabase.from('campaigns').insert([{ id, name: c.name, product: c.product, status: c.status, start_date: c.start, end_date: c.end, target: c.target, budget: c.budget || 0, note: c.note }]);
         setData((d) => ({ ...d, campaigns: [newCmp, ...d.campaigns] }));
       } catch (e) {
         console.error('Add campaign error:', e);
@@ -184,7 +215,16 @@ function App() {
     },
     updateCampaign: async (id, patch) => {
       try {
-        const dbPatch = { name: patch.name, product: patch.product, status: patch.status, start_date: patch.start, end_date: patch.end, target: patch.target, note: patch.note };
+        const dbPatch = {};
+        if (patch.name !== undefined) dbPatch.name = patch.name;
+        if (patch.product !== undefined) dbPatch.product = patch.product;
+        if (patch.status !== undefined) dbPatch.status = patch.status;
+        if (patch.start !== undefined) dbPatch.start_date = patch.start;
+        if (patch.end !== undefined) dbPatch.end_date = patch.end;
+        if (patch.target !== undefined) dbPatch.target = patch.target;
+        if (patch.budget !== undefined) dbPatch.budget = patch.budget;
+        if (patch.note !== undefined) dbPatch.note = patch.note;
+
         await supabase.from('campaigns').update(dbPatch).eq('id', id);
         setData((d) => ({ ...d, campaigns: d.campaigns.map((c) => c.id === id ? { ...c, ...patch } : c) }));
       } catch (e) {
@@ -200,19 +240,21 @@ function App() {
       }
     },
 
-    addMembers: async (cid, ids) => {
+    addMembers: async (cid, members) => {
       try {
         const campaign = data.campaigns.find(c => c.id === cid);
         const existing = new Set(campaign.members.map((m) => m.influencerId));
         const newMembers = [];
         const membersToInsert = [];
 
-        ids.forEach((id) => {
+        members.forEach((member) => {
+          const id = member.influencerId || member;
+          const budget = member.budget || 0;
           if (!existing.has(id)) {
             const f = data.influencers.find((x) => x.id === id);
             const mid = uid("member");
-            membersToInsert.push({ id: mid, campaign_id: cid, influencer_id: id, stage: "contact", rate: f ? f.rate : 0, clip_tiktok: "", clip_facebook: "", clip_instagram: "", note: "" });
-            newMembers.push({ influencerId: id, stage: "contact", rate: f ? f.rate : 0, clip: {}, note: "" });
+            membersToInsert.push({ id: mid, campaign_id: cid, influencer_id: id, stage: "contact", rate: f ? f.rate : 0, budget: budget, clip_tiktok: "", clip_facebook: "", clip_instagram: "", note: "" });
+            newMembers.push({ influencerId: id, stage: "contact", rate: f ? f.rate : 0, budget: budget, clip: {}, note: "" });
           }
         });
 
@@ -226,7 +268,17 @@ function App() {
     },
     updateMember: async (cid, iid, patch) => {
       try {
-        const dbPatch = { stage: patch.stage, rate: patch.rate, clip_tiktok: patch.clip?.tiktok || "", clip_facebook: patch.clip?.facebook || "", clip_instagram: patch.clip?.instagram || "", note: patch.note };
+        const dbPatch = {};
+        if (patch.stage !== undefined) dbPatch.stage = patch.stage;
+        if (patch.rate !== undefined) dbPatch.rate = patch.rate;
+        if (patch.budget !== undefined) dbPatch.budget = patch.budget;
+        if (patch.clip) {
+          dbPatch.clip_tiktok = patch.clip.tiktok || "";
+          dbPatch.clip_facebook = patch.clip.facebook || "";
+          dbPatch.clip_instagram = patch.clip.instagram || "";
+        }
+        if (patch.note !== undefined) dbPatch.note = patch.note;
+
         await supabase.from('campaign_members').update(dbPatch).eq('campaign_id', cid).eq('influencer_id', iid);
         setData((d) => ({ ...d, campaigns: d.campaigns.map((c) => c.id !== cid ? c : { ...c, members: c.members.map((m) => m.influencerId === iid ? { ...m, ...patch } : m) }) }));
       } catch (e) {
@@ -240,12 +292,72 @@ function App() {
       } catch (e) {
         console.error('Remove member error:', e);
       }
+    },
+
+    // Group actions
+    createGroup: async (name, description) => {
+      const id = uid("grp");
+      const newGroup = { id, name, description, influencerCount: 0 };
+      try {
+        await supabase.from('groups').insert([toDbGroup(newGroup)]);
+        setData((d) => ({ ...d, groups: [newGroup, ...d.groups] }));
+      } catch (e) {
+        console.error('Create group error:', e);
+      }
+    },
+    addInfluencerToGroup: async (influencerId, groupId) => {
+      const id = uid("ig");
+      try {
+        await supabase.from('influencer_groups').insert([{ id, influencer_id: influencerId, group_id: groupId }]);
+        setData((d) => ({
+          ...d,
+          influencers: d.influencers.map(inf => inf.id === influencerId ? { ...inf, groups: [...(inf.groups || []), groupId] } : inf)
+        }));
+      } catch (e) {
+        console.error('Add to group error:', e);
+      }
+    },
+    removeInfluencerFromGroup: async (influencerId, groupId) => {
+      try {
+        await supabase.from('influencer_groups').delete().eq('influencer_id', influencerId).eq('group_id', groupId);
+        setData((d) => ({
+          ...d,
+          influencers: d.influencers.map(inf => inf.id === influencerId ? { ...inf, groups: (inf.groups || []).filter(g => g !== groupId) } : inf)
+        }));
+      } catch (e) {
+        console.error('Remove from group error:', e);
+      }
+    },
+    updateGroup: async (groupId, patch) => {
+      try {
+        const dbPatch = {};
+        if (patch.name !== undefined) dbPatch.name = patch.name;
+        if (patch.description !== undefined) dbPatch.description = patch.description;
+        await supabase.from('groups').update(dbPatch).eq('id', groupId);
+        setData((d) => ({ ...d, groups: d.groups.map(g => g.id === groupId ? { ...g, ...patch } : g) }));
+      } catch (e) {
+        console.error('Update group error:', e);
+      }
+    },
+    deleteGroup: async (groupId) => {
+      try {
+        await supabase.from('groups').delete().eq('id', groupId);
+        await supabase.from('influencer_groups').delete().eq('group_id', groupId);
+        setData((d) => ({
+          ...d,
+          groups: d.groups.filter(g => g.id !== groupId),
+          influencers: d.influencers.map(inf => ({ ...inf, groups: (inf.groups || []).filter(g => g !== groupId) }))
+        }));
+      } catch (e) {
+        console.error('Delete group error:', e);
+      }
     }
-  }), [data.campaigns, data.influencers]);
+  }), [data.campaigns, data.influencers, data.groups]);
 
   const counts = {
     influencers: data.influencers.length,
-    activeCampaigns: data.campaigns.length
+    activeCampaigns: data.campaigns.length,
+    groups: data.groups.length
   };
 
   const activeCampaign = route.page === "campaigns" && route.id ? data.campaigns.find((c) => c.id === route.id) : null;
@@ -292,6 +404,7 @@ function App() {
       <main id="main-scroll" style={{ flex: 1, overflow: "auto", height: "100%", position: "relative" }}>
         {route.page === "dashboard" && <Dashboard data={data} go={go} />}
         {route.page === "influencers" && <Influencers data={data} actions={actions} />}
+        {route.page === "groups" && <Groups data={data} actions={actions} />}
         {route.page === "campaigns" && (activeCampaign ?
         <CampaignDetail campaign={activeCampaign} data={data} actions={actions} onBack={() => go("campaigns")} /> :
         <CampaignList data={data} actions={actions} onOpen={(id) => go("campaigns", id)} />)}

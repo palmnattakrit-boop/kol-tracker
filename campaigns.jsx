@@ -4,7 +4,7 @@
 
 /* ---------- campaign form ---------- */
 function CampaignForm({ initial, onSave, onCancel }){
-  const [f, setF] = useState(initial || { name:"", product:"", status:"draft", start:"", end:"", target:20, note:"" });
+  const [f, setF] = useState(initial || { name:"", product:"", status:"draft", start:"", end:"", target:20, budget:0, note:"" });
   const set=(k,v)=>setF(p=>({...p,[k]:v}));
   const valid = f.name.trim() && f.product.trim();
   return (
@@ -16,12 +16,13 @@ function CampaignForm({ initial, onSave, onCancel }){
         <Field label="วันสิ้นสุด"><TextInput type="date" value={f.end} onChange={e=>set("end",e.target.value)} style={{ fontFamily:"var(--mono)" }}/></Field>
         <Field label="สถานะ"><Select value={f.status} onChange={e=>set("status",e.target.value)} options={CMP_STATUS_ORDER.map(k=>({value:k,label:CMP_STATUS[k].th}))}/></Field>
         <Field label="เป้าหมายจำนวน Influencer" hint="ใช้คำนวณ 'เหลือ' (โควตา)"><NumberInput value={f.target} onChange={e=>set("target",e.target.value)} placeholder="20"/></Field>
+        <Field label="งบประมาณรวม (บาท)"><NumberInput value={f.budget} onChange={e=>set("budget",e.target.value)} placeholder="30000"/></Field>
         <div style={{ gridColumn:"1 / -1" }}><Field label="โน้ต / บรีฟ"><TextArea value={f.note} onChange={e=>set("note",e.target.value)} rows={2} placeholder="รายละเอียดแคมเปญ..."/></Field></div>
       </div>
       <div style={{ display:"flex", justifyContent:"flex-end", gap:10, marginTop:20 }}>
         <Button variant="ghost" onClick={onCancel}>ยกเลิก</Button>
         <Button variant="primary" disabled={!valid} style={!valid?{opacity:.5,cursor:"not-allowed"}:{}}
-          onClick={()=>valid&&onSave({ ...f, target:Number(f.target)||0 })}>{initial?"บันทึก":"สร้างแคมเปญ"}</Button>
+          onClick={()=>valid&&onSave({ ...f, target:Number(f.target)||0, budget:Number(f.budget)||0 })}>{initial?"บันทึก":"สร้างแคมเปญ"}</Button>
       </div>
     </>
   );
@@ -32,6 +33,8 @@ function CampaignCard({ c, onOpen, onEdit, onDelete }){
   const counts = STAGE_ORDER.reduce((a,k)=>(a[k]=0,a),{});
   c.members.forEach(m=>counts[m.stage]++);
   const pct = c.members.length ? Math.round(counts.posted/c.members.length*100) : 0;
+  const spent = c.members.reduce((sum,m)=>(sum+Number(m.budget||0)),0);
+  const total = c.budget || 0;
   return (
     <div onClick={onOpen} style={{ background:"var(--panel)", border:"1px solid var(--border)", borderRadius:12, padding:"17px 18px", cursor:"pointer", boxShadow:"var(--shadow)",
       display:"flex", flexDirection:"column", gap:13, transition:"border-color .14s, transform .14s" }}
@@ -39,7 +42,7 @@ function CampaignCard({ c, onOpen, onEdit, onDelete }){
       <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:10 }}>
         <div style={{ minWidth:0 }}>
           <CmpStatusBadge status={c.status}/>
-          <h3 style={{ fontSize:16, fontWeight:600, marginTop:9, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{c.name}</h3>
+          <h3 style={{ fontSize:16, fontWeight:600, marginTop:9, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", paddingLeft:10, borderLeft:"3px solid var(--ac)" }}>{c.name}</h3>
           <div style={{ fontSize:12.5, color:"var(--tx-3)", marginTop:2 }}>{c.product}</div>
         </div>
         <div style={{ display:"flex", gap:2 }} onClick={e=>e.stopPropagation()}>
@@ -47,8 +50,8 @@ function CampaignCard({ c, onOpen, onEdit, onDelete }){
           <IconBtn icon="trash" danger onClick={onDelete}/>
         </div>
       </div>
-      <div style={{ display:"flex", alignItems:"center", gap:8, fontSize:12.5, color:"var(--tx-3)" }}>
-        <Icon name="calendar" size={13}/><span className="num">{fmtDate(c.start)} – {fmtDate(c.end)}</span>
+      <div style={{ display:"flex", alignItems:"center", gap:8, fontSize:15, fontWeight:600, color:"var(--tx)" }}>
+        <Icon name="wallet" size={16}/><span className="num">{fmtBaht(spent)}/{fmtBaht(total)}</span>
       </div>
       <div style={{ display:"flex", alignItems:"center", gap:10 }}>
         <div style={{ flex:1, height:6, borderRadius:3, background:"var(--bg-2)", overflow:"hidden" }}>
@@ -176,6 +179,13 @@ function CampaignDetail({ campaign, data, actions, onBack }){
             </div>
             <div className="num" style={{ fontSize:24, fontWeight:600, color:"var(--tx-2)" }}>{remaining}</div>
           </div>
+          <div style={{ flex:"1 1 0", minWidth:130, background:"var(--panel)", border:"1px solid var(--border)", borderRadius:10, padding:"12px 14px", boxShadow:"var(--shadow)" }}>
+            <div style={{ display:"flex", alignItems:"center", gap:7, marginBottom:6 }}>
+              <Icon name="wallet" size={14} style={{ color:"var(--ac)" }} />
+              <span style={{ fontSize:12.5, color:"var(--tx-2)" }}>งบประมาณ</span>
+            </div>
+            <div className="num" style={{ fontSize:18, fontWeight:600 }}>{fmtBaht(campaign.members.reduce((s,m)=>s+(m.budget||0),0))}<span style={{fontSize:12, color:"var(--tx-3)", fontWeight:400}}>/{fmtBaht(campaign.budget)}</span></div>
+          </div>
         </div>
 
         {/* toolbar */}
@@ -209,8 +219,8 @@ function CampaignDetail({ campaign, data, actions, onBack }){
       </div>
 
       {/* modals */}
-      {adding && <AddMemberModal campaign={campaign} influencers={data.influencers}
-        onAdd={ids=>actions.addMembers(campaign.id, ids)} onClose={()=>setAdding(false)}/>}
+      {adding && <AddMemberModal campaign={campaign} influencers={data.influencers} groups={data.groups}
+        onAdd={members=>actions.addMembers(campaign.id, members)} onClose={()=>setAdding(false)}/>}
       {clipFor && <ClipEditor member={clipFor} inf={infMap[clipFor.influencerId]}
         onClose={()=>setClipFor(null)}
         onSave={clip=>{ actions.updateMember(campaign.id, clipFor.influencerId, { clip, ...(Object.values(clip).some(Boolean)?{stage:"posted"}:{}) }); setClipFor(null); }}/>}
@@ -231,47 +241,57 @@ function CampaignDetail({ campaign, data, actions, onBack }){
 /* ---------- member table ---------- */
 function MemberTable({ campaign, infMap, actions, onClip, onRemove }){
   return (
-    <div style={{ border:"1px solid var(--border)", borderRadius:12, overflow:"visible", background:"var(--panel)", boxShadow:"var(--shadow)" }}>
-      <table style={{ width:"100%", borderCollapse:"collapse", minWidth:1180 }}>
+    <div style={{ border:"1px solid var(--border)", borderRadius:12, overflowX:"auto", background:"var(--panel)", boxShadow:"var(--shadow)" }}>
+      <table style={{ width:"100%", borderCollapse:"collapse", minWidth:1400 }}>
         <thead>
           <tr>
-            <TH style={{ left:0, zIndex:3, minWidth:190 }}>Influencer</TH>
-            <TH>เบอร์โทร</TH><TH>Line ID</TH><TH>Facebook</TH><TH>TikTok</TH>
-            <TH style={{ textAlign:"right" }}>ผู้ติดตาม</TH>
-            <TH>หมวดหมู่</TH>
-            <TH style={{ textAlign:"right" }}>เรท</TH>
-            <TH style={{ minWidth:150 }}>สถานะ</TH>
-            <TH style={{ minWidth:160 }}>ลิงก์คลิป</TH>
-            <TH>โน้ต</TH>
-            <TH></TH>
+            <TH style={{ left:0, zIndex:3, minWidth:220 }}>Influencer</TH>
+            <TH style={{ textAlign:"right", minWidth:110 }}>ผู้ติดตาม</TH>
+            <TH style={{ minWidth:110 }}>หมวดหมู่</TH>
+            <TH style={{ minWidth:130 }}>TikTok</TH>
+            <TH style={{ textAlign:"right", minWidth:90 }}>งบ</TH>
+            <TH style={{ minWidth:160 }}>สถานะ</TH>
+            <TH style={{ minWidth:170 }}>ลิงก์คลิป</TH>
+            <TH style={{ minWidth:200 }}>โน้ต</TH>
+            <TH style={{ minWidth:130 }}>เบอร์โทร</TH><TH style={{ minWidth:130 }}>Line ID</TH><TH style={{ minWidth:140 }}>Facebook</TH>
+            <TH style={{ minWidth:50 }}></TH>
           </tr>
         </thead>
         <tbody>
           {campaign.members.map(m=>{ const f=infMap[m.influencerId]; if(!f) return null; return (
             <tr key={m.influencerId} style={{ transition:"background .12s" }}
               onMouseEnter={e=>e.currentTarget.style.background="var(--hover)"} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-              <TD style={{ position:"sticky", left:0, background:"inherit" }}>
+              <TD style={{ position:"sticky", left:0, background:"var(--panel)", zIndex:2 }}>
                 <div style={{ display:"flex", alignItems:"center", gap:10 }}>
                   <Avatar name={f.name} size={30}/>
                   <span style={{ fontWeight:500, whiteSpace:"nowrap" }}>{f.name}</span>
                 </div>
               </TD>
-              <TD style={{ whiteSpace:"nowrap" }}><span className="num" style={{ color:"var(--tx-2)" }}>{f.phone}</span></TD>
-              <TD style={{ whiteSpace:"nowrap", color:"var(--tx-2)" }}>{f.lineId}</TD>
-              <TD><LinkCell url={f.facebookUrl}/></TD>
-              <TD><LinkCell url={f.tiktokUrl}/></TD>
               <TD style={{ textAlign:"right" }}><span className="num" style={{ fontWeight:600 }}>{fmtFollowers(f.followers)}</span></TD>
               <TD><Badge tone="slate" dot={false}>{catOf(f.category).th}</Badge></TD>
-              <TD style={{ textAlign:"right" }}><span className="num" style={{ color:"var(--tx-2)" }}>{fmtBaht(m.rate)}</span></TD>
+              <TD><LinkCell url={f.tiktokUrl}/></TD>
+              <TD style={{ textAlign:"right" }}>
+                <div style={{ display:"flex", alignItems:"center", justifyContent:"flex-end", gap:4 }}>
+                  <span style={{ color:"var(--tx-3)" }}>฿</span>
+                  <input type="number" defaultValue={m.budget||""} placeholder="0" onBlur={e=>actions.updateMember(campaign.id, m.influencerId, { budget:Number(e.target.value)||0 })}
+                    style={{ width:70, background:"transparent", border:"1px solid transparent", borderRadius:6, padding:"4px 7px", color:"var(--tx-2)", fontSize:12.5, outline:"none", textAlign:"right" }}
+                    onFocus={e=>{e.target.style.background="var(--bg-2)";e.target.style.borderColor="var(--border)";}}
+                    onMouseEnter={e=>{ if(document.activeElement!==e.target) e.target.style.borderColor="var(--border-soft)"; }}
+                    onMouseLeave={e=>{ if(document.activeElement!==e.target) e.target.style.borderColor="transparent"; }}/>
+                </div>
+              </TD>
               <TD><StagePicker value={m.stage} onChange={s=>actions.updateMember(campaign.id, m.influencerId, { stage:s })}/></TD>
               <TD><ClipCell member={m} onEdit={()=>onClip(m)}/></TD>
-              <TD style={{ maxWidth:160 }}>
+              <TD>
                 <input defaultValue={m.note||""} placeholder="—" onBlur={e=>actions.updateMember(campaign.id, m.influencerId, { note:e.target.value })}
-                  style={{ width:140, background:"transparent", border:"1px solid transparent", borderRadius:6, padding:"4px 7px", color:"var(--tx-2)", fontSize:12.5, outline:"none" }}
+                  style={{ width:"100%", maxWidth:160, background:"transparent", border:"1px solid transparent", borderRadius:6, padding:"4px 7px", color:"var(--tx-2)", fontSize:12.5, outline:"none" }}
                   onFocus={e=>{e.target.style.background="var(--bg-2)";e.target.style.borderColor="var(--border)";}}
                   onMouseEnter={e=>{ if(document.activeElement!==e.target) e.target.style.borderColor="var(--border-soft)"; }}
                   onMouseLeave={e=>{ if(document.activeElement!==e.target) e.target.style.borderColor="transparent"; }}/>
               </TD>
+              <TD style={{ whiteSpace:"nowrap" }}><span className="num" style={{ color:"var(--tx-2)" }}>{f.phone}</span></TD>
+              <TD style={{ whiteSpace:"nowrap", color:"var(--tx-2)" }}>{f.lineId}</TD>
+              <TD><LinkCell url={f.facebookUrl}/></TD>
               <TD style={{ textAlign:"right" }}><IconBtn icon="trash" danger onClick={()=>onRemove(m)}/></TD>
             </tr>
           );})}
