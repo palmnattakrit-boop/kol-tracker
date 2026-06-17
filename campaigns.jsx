@@ -259,9 +259,9 @@ function MemberTable({ campaign, infMap, actions, onClip, onRemove }){
         </thead>
         <tbody>
           {campaign.members.map(m=>{ const f=infMap[m.influencerId]; if(!f) return null; return (
-            <tr key={m.influencerId} style={{ transition:"background .12s" }}
+            <tr key={m.influencerId} style={{ transition:"background .12s", overflow:"visible" }}
               onMouseEnter={e=>e.currentTarget.style.background="var(--hover)"} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
-              <TD style={{ position:"sticky", left:0, background:"var(--panel)", zIndex:2 }}>
+              <TD style={{ position:"sticky", left:0, background:"var(--panel)", zIndex:2, overflow:"visible" }}>
                 <div style={{ display:"flex", alignItems:"center", gap:10 }}>
                   <Avatar name={f.name} size={30}/>
                   <span style={{ fontWeight:500, whiteSpace:"nowrap" }}>{f.name}</span>
@@ -280,7 +280,7 @@ function MemberTable({ campaign, infMap, actions, onClip, onRemove }){
                     onMouseLeave={e=>{ if(document.activeElement!==e.target) e.target.style.borderColor="transparent"; }}/>
                 </div>
               </TD>
-              <TD><StagePicker value={m.stage} onChange={s=>actions.updateMember(campaign.id, m.influencerId, { stage:s })}/></TD>
+              <TD style={{ overflow:"visible" }}><StagePicker value={m.stage} onChange={s=>actions.updateMember(campaign.id, m.influencerId, { stage:s })}/></TD>
               <TD><ClipCell member={m} onEdit={()=>onClip(m)}/></TD>
               <TD>
                 <input defaultValue={m.note||""} placeholder="—" onBlur={e=>actions.updateMember(campaign.id, m.influencerId, { note:e.target.value })}

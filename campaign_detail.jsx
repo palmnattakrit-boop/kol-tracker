@@ -5,9 +5,13 @@
 /* ---- inline stage picker ---- */
 function StagePicker({ value, onChange }){
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({top:0, left:0});
   const ref = useRef();
+  const btnRef = useRef();
   useEffect(()=>{
-    if(!open) return;
+    if(!open || !btnRef.current) return;
+    const rect = btnRef.current.getBoundingClientRect();
+    setPos({ top: rect.bottom + 5, left: rect.left - 50 });
     const h = e=>{ if(ref.current && !ref.current.contains(e.target)) setOpen(false); };
     document.addEventListener("mousedown", h);
     return ()=>document.removeEventListener("mousedown", h);
@@ -15,14 +19,14 @@ function StagePicker({ value, onChange }){
   const s = STAGE[value]; const c = tone(s.tone);
   return (
     <div ref={ref} style={{ position:"relative" }} onClick={e=>e.stopPropagation()}>
-      <button onClick={()=>setOpen(o=>!o)} style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"3px 9px 3px 10px",
+      <button ref={btnRef} onClick={()=>setOpen(o=>!o)} style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"3px 9px 3px 10px",
         borderRadius:999, background:c.bg, color:c.fg, border:"1px solid "+c.line, fontSize:12, fontWeight:500 }}>
         <span style={{ width:6, height:6, borderRadius:"50%", background:"currentColor" }}/>
         {s.th}
         <Icon name="chevdown" size={13} style={{ opacity:.7 }}/>
       </button>
       {open && (
-        <div className="pop-in" style={{ position:"absolute", top:"calc(100% + 5px)", left:"-50px", zIndex:30, minWidth:158,
+        <div className="pop-in" style={{ position:"fixed", top:pos.top, left:pos.left, zIndex:9999, minWidth:158,
           background:"var(--panel)", border:"1px solid var(--border)", borderRadius:10, boxShadow:"var(--shadow-lg)", padding:5 }}>
           {STAGE_ORDER.map(k=>{ const st=STAGE[k]; const cc=tone(st.tone); const sel=k===value; return (
             <button key={k} onClick={()=>{ onChange(k); setOpen(false); }}
